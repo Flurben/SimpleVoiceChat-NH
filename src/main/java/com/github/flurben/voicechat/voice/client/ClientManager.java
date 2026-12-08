@@ -132,16 +132,26 @@ public class ClientManager {
     }
 
     public void startAudio() {
-        if (output == null) {
-            AudioOutput o = new AudioOutput();
-            output = o;
-            o.start();
-        }
+        startOutput();
         if (mic == null) {
             MicThread m = new MicThread();
             mic = m;
             m.start();
         }
+    }
+
+    private void startOutput() {
+        if (output == null) {
+            AudioOutput o = new AudioOutput();
+            output = o;
+            o.start();
+        }
+    }
+
+    /** The speaker test button: opens only the speaker, so the microphone stays closed in menus. */
+    public void playTestSound() {
+        startOutput();
+        output.playTestSound();
     }
 
     public void stopAudio() {
@@ -157,10 +167,14 @@ public class ClientManager {
 
     /** Reopens microphone and speaker, after a device or audio setting changed. */
     public void reloadAudio() {
-        boolean running = output != null || mic != null;
+        boolean hadOutput = output != null, hadMic = mic != null;
         stopAudio();
-        if (running || session != null || micTesting) {
+        if (hadMic || session != null || micTesting) {
             startAudio();
+        } else if (hadOutput) {
+            startOutput();
+        }
+        if (output != null) {
             ClientVoiceChat s = session;
             if (s != null && s.getRecorder() != null) {
                 output.setRecorder(s.getRecorder());

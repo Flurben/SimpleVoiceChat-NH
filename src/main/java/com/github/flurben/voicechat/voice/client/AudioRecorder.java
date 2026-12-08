@@ -20,6 +20,7 @@ import com.github.flurben.voicechat.audio.AudioUtils;
 public class AudioRecorder {
 
     private static final int BYTES_PER_FRAME = AudioUtils.FRAME_SIZE * 4;
+    private static final int MAX_AHEAD_FRAMES = 5;
 
     private final File folder;
     private final long started = System.currentTimeMillis();
@@ -58,6 +59,11 @@ public class AudioRecorder {
             if (t == null) {
                 t = open(player);
                 tracks.put(player, t);
+            }
+            // Own voice comes from the microphone clock, which can run a bit faster than the speaker clock that
+            // drives tick: drop frames that get ahead, like the padding below fills frames that fall behind
+            if (t.frames > tick + MAX_AHEAD_FRAMES) {
+                return;
             }
             if (t.frames < tick) {
                 byte[] silence = new byte[BYTES_PER_FRAME];

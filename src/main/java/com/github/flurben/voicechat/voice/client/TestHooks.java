@@ -24,9 +24,15 @@ public final class TestHooks {
     public static final Map<UUID, AtomicInteger> framesPlayed = new ConcurrentHashMap<>();
     public static final Map<UUID, float[]> lastGains = new ConcurrentHashMap<>();
 
+    /** Set by the first {@link #reset()}, so normal play skips the bookkeeping on the audio thread. */
+    private static volatile boolean enabled;
+
     private TestHooks() {}
 
     static void played(UUID sender, float left, float right) {
+        if (!enabled) {
+            return;
+        }
         framesPlayed.computeIfAbsent(sender, k -> new AtomicInteger()).incrementAndGet();
         lastGains.put(sender, new float[] {left, right});
     }
@@ -37,6 +43,7 @@ public final class TestHooks {
     }
 
     public static void reset() {
+        enabled = true;
         framesPlayed.clear();
         lastGains.clear();
     }

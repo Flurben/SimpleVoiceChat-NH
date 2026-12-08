@@ -8,6 +8,7 @@ import com.github.flurben.voicechat.audio.AudioDevices;
 import com.github.flurben.voicechat.config.ClientConfig;
 import com.github.flurben.voicechat.config.PropertiesConfig;
 import com.github.flurben.voicechat.gui.GuiDraw;
+import com.github.flurben.voicechat.gui.SelectDeviceScreen;
 import com.github.flurben.voicechat.gui.VoiceChatScreen;
 import com.github.flurben.voicechat.gui.VoiceChatScreenBase;
 import com.github.flurben.voicechat.gui.widgets.ImageButton;
@@ -15,13 +16,10 @@ import com.github.flurben.voicechat.gui.widgets.KeybindButton;
 import com.github.flurben.voicechat.gui.widgets.ScrollList;
 import com.github.flurben.voicechat.gui.widgets.VButton;
 import com.github.flurben.voicechat.gui.widgets.VoiceActivationSlider;
-import com.github.flurben.voicechat.voice.client.AudioOutput;
 import com.github.flurben.voicechat.voice.client.ClientManager;
 import com.github.flurben.voicechat.voice.client.KeyEvents;
 import com.github.flurben.voicechat.voice.client.MicrophoneActivationType;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 
@@ -83,25 +81,16 @@ public final class OnboardingScreens {
                 case MICROPHONE:
                 case SPEAKER:
                     boolean mic = step == Step.MICROPHONE;
-                    list = addList(new ScrollList(guiLeft + 10, guiTop + 40, xSize - 20, ySize - 40 - 34, 20));
-                    List<DeviceEntry> entries = new ArrayList<>();
+                    list = addList(new ScrollList(guiLeft + 10, guiTop + 40, xSize - 20, ySize - 40 - 34, 24));
+                    List<SelectDeviceScreen.DeviceEntry> entries = new ArrayList<>();
                     PropertiesConfig.StringEntry entry = mic ? cfg().microphone : cfg().speaker;
-                    entries.add(new DeviceEntry(entry, "", mic));
+                    entries.add(new SelectDeviceScreen.DeviceEntry(entry, "", mic));
                     for (String d : mic ? AudioDevices.getMicrophones() : AudioDevices.getSpeakers()) {
-                        entries.add(new DeviceEntry(entry, d, mic));
+                        entries.add(new SelectDeviceScreen.DeviceEntry(entry, d, mic));
                     }
                     list.setEntries(entries);
                     add(new VButton(left, by, bw, 20, I18n.format("message.voicechat.onboarding.back"), () -> go(mic ? Step.INTRODUCTION : Step.MICROPHONE)));
                     add(new VButton(right, by, bw, 20, I18n.format("message.voicechat.onboarding.next"), () -> go(mic ? Step.SPEAKER : Step.ACTIVATION)));
-                    if (!mic) {
-                        add(new ImageButton(guiLeft + xSize - 10 - 20, guiTop + 16, () -> GuiDraw.TEST_SPEAKER, () -> {
-                            ClientManager.INSTANCE.startAudio();
-                            AudioOutput out = ClientManager.INSTANCE.getOutput();
-                            if (out != null) {
-                                out.playTestSound();
-                            }
-                        })).tooltip(I18n.format("message.voicechat.test_speaker"));
-                    }
                     break;
                 case ACTIVATION:
                     add(new VButton(left, guiTop + 110, bw, 20, I18n.format("message.voicechat.onboarding.ptt.title"), () -> {
@@ -192,38 +181,6 @@ public final class OnboardingScreens {
                     }
                 }
             }
-        }
-    }
-
-    static class DeviceEntry extends ScrollList.Entry {
-        final PropertiesConfig.StringEntry entry;
-        final String device;
-        final boolean mic;
-
-        DeviceEntry(PropertiesConfig.StringEntry entry, String device, boolean mic) {
-            this.entry = entry;
-            this.device = device;
-            this.mic = mic;
-        }
-
-        @Override
-        public void draw(Minecraft mc, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered) {
-            boolean selected = entry.get().equals(device);
-            if (selected || hovered) {
-                Gui.drawRect(x, y, x + width, y + height, selected ? 0x40FFFFFF : 0x20FFFFFF);
-            }
-            String label = device.isEmpty() ? I18n.format(mic ? "message.voicechat.default_microphone" : "message.voicechat.default_speaker") : device;
-            mc.fontRenderer.drawStringWithShadow(mc.fontRenderer.trimStringToWidth(label, width - 30), x + 6, y + 6, 0xFFFFFF);
-            if (selected) {
-                GuiDraw.icon(GuiDraw.DEVICE_SELECTED, x + width - 18, y + 2, 16);
-            }
-        }
-
-        @Override
-        public boolean click(int x, int y, int width, int height, int mouseX, int mouseY, int button) {
-            entry.set(device).save();
-            ClientManager.INSTANCE.reloadAudio();
-            return true;
         }
     }
 }

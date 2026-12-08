@@ -26,7 +26,7 @@ public final class VoiceNetwork {
 
     public static final String CHANNEL = "voicechat";
     /** Bumped whenever the packets change in an incompatible way. */
-    public static final int PROTOCOL = 1;
+    public static final int PROTOCOL = 2;
 
     // Client -> server
     public static final int C_REQUEST_SECRET = 0;

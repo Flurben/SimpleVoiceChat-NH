@@ -1,5 +1,12 @@
 package com.github.flurben.voicechat.voice.client;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
@@ -18,6 +25,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiEditSign;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
@@ -84,8 +92,43 @@ public class KeyEvents {
         if (screen instanceof com.github.flurben.voicechat.gui.VoiceChatScreenBase) {
             return ((com.github.flurben.voicechat.gui.VoiceChatScreenBase) screen).isTyping();
         }
+        if (hasFocusedTextField(screen)) {
+            return true;
+        }
+        // Mods that draw their own text boxes, like search or command screens
         String name = screen.getClass().getName();
         return name.contains("Search") || name.contains("Command") || name.contains("Book");
+    }
+
+    /** Text field members of each screen class, looked up once per class. */
+    private static final Map<Class<?>, List<Field>> TEXT_FIELDS = new HashMap<>();
+
+    private static boolean hasFocusedTextField(GuiScreen screen) {
+        List<Field> fields = TEXT_FIELDS.computeIfAbsent(screen.getClass(), cls -> {
+            List<Field> list = new ArrayList<>();
+            for (Class<?> c = cls; c != null && c != GuiScreen.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (GuiTextField.class.isAssignableFrom(f.getType()) && !Modifier.isStatic(f.getModifiers())) {
+                        try {
+                            f.setAccessible(true);
+                            list.add(f);
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                }
+            }
+            return list;
+        });
+        for (Field f : fields) {
+            try {
+                GuiTextField t = (GuiTextField) f.get(screen);
+                if (t != null && t.isFocused()) {
+                    return true;
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
+        }
+        return false;
     }
 
     @SubscribeEvent

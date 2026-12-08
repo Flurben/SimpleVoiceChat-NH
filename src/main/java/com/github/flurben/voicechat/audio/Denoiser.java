@@ -16,6 +16,7 @@ public class Denoiser {
 
     private final float[] window = new float[WIN];
     private final float[] input = new float[WIN];
+    private final float[] out = new float[WIN];
     private final float[] overlap = new float[HOP];
     private final float[] re = new float[FFT];
     private final float[] im = new float[FFT];
@@ -55,7 +56,6 @@ public class Denoiser {
 
     /** Denoises a 960 sample frame in place. */
     public void process(short[] frame) {
-        float[] out = new float[WIN];
         for (int h = 0; h < 2; h++) {
             System.arraycopy(input, HOP, input, 0, HOP);
             for (int i = 0; i < HOP; i++) {

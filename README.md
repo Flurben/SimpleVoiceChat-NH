@@ -138,7 +138,7 @@ Requires JDK 25 (Gradle downloads the toolchains it needs).
 ./gradlew build
 ```
 
-The jar is in `build/libs`. `./gradlew build` also runs the unit tests (audio processing, Opus, encryption, jitter buffer, 3D panning, config files).
+The jar is in `build/libs`. `./gradlew build` also runs the unit tests (audio processing, Opus, encryption, replay protection, jitter buffer, 3D panning, config files).
 
 ### In-game test
 

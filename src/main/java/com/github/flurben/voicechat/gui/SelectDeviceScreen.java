@@ -8,7 +8,6 @@ import com.github.flurben.voicechat.audio.AudioDevices;
 import com.github.flurben.voicechat.config.PropertiesConfig;
 import com.github.flurben.voicechat.gui.widgets.ScrollList;
 import com.github.flurben.voicechat.gui.widgets.VButton;
-import com.github.flurben.voicechat.voice.client.AudioOutput;
 import com.github.flurben.voicechat.voice.client.ClientManager;
 
 import net.minecraft.client.Minecraft;
@@ -41,20 +40,25 @@ public class SelectDeviceScreen extends VoiceChatScreenBase {
         List<DeviceEntry> entries = new ArrayList<>();
         List<String> devices = microphone ? AudioDevices.getMicrophones() : AudioDevices.getSpeakers();
         if (!devices.isEmpty()) {
-            entries.add(new DeviceEntry(""));
+            entries.add(new DeviceEntry(entry(), "", microphone));
             for (String d : devices) {
-                entries.add(new DeviceEntry(d));
+                entries.add(new DeviceEntry(entry(), d, microphone));
             }
         }
         list.setEntries(entries);
         add(new VButton(guiLeft + 10, guiTop + ySize - 28, xSize - 20, 20, I18n.format("message.voicechat.back"), this::close));
     }
 
-    private class DeviceEntry extends ScrollList.Entry {
+    /** One microphone or speaker. Rows are 24 pixels high. Also used by the onboarding screens. */
+    public static class DeviceEntry extends ScrollList.Entry {
+        private final PropertiesConfig.StringEntry entry;
         private final String device;
+        private final boolean microphone;
 
-        DeviceEntry(String device) {
+        public DeviceEntry(PropertiesConfig.StringEntry entry, String device, boolean microphone) {
+            this.entry = entry;
             this.device = device;
+            this.microphone = microphone;
         }
 
         private String label() {
@@ -67,7 +71,7 @@ public class SelectDeviceScreen extends VoiceChatScreenBase {
 
         @Override
         public void draw(Minecraft mc, int x, int y, int width, int height, int mouseX, int mouseY, boolean hovered) {
-            boolean selected = entry().get().equals(device);
+            boolean selected = entry.get().equals(device);
             if (selected || hovered) {
                 Gui.drawRect(x, y, x + width, y + height, selected ? 0x40FFFFFF : 0x20FFFFFF);
             }
@@ -97,14 +101,10 @@ public class SelectDeviceScreen extends VoiceChatScreenBase {
         public boolean click(int x, int y, int width, int height, int mouseX, int mouseY, int button) {
             Minecraft mc = Minecraft.getMinecraft();
             if (testHovered(x, y, width, mouseX, mouseY)) {
-                if (!entry().get().equals(device)) {
+                if (!entry.get().equals(device)) {
                     select();
                 }
-                ClientManager.INSTANCE.startAudio();
-                AudioOutput out = ClientManager.INSTANCE.getOutput();
-                if (out != null) {
-                    out.playTestSound();
-                }
+                ClientManager.INSTANCE.playTestSound();
                 return true;
             }
             mc.getSoundHandler().playSound(PositionedSoundRecord.func_147674_a(new ResourceLocation("gui.button.press"), 1F));
@@ -113,7 +113,7 @@ public class SelectDeviceScreen extends VoiceChatScreenBase {
         }
 
         private void select() {
-            entry().set(device).save();
+            entry.set(device).save();
             ClientManager.INSTANCE.reloadAudio();
         }
     }

@@ -4,7 +4,7 @@ Tested on Windows 11 with GT New Horizons 2.8.4 (230 mods, lwjgl3ify, Angelica, 
 
 | Part | How | Result |
 | --- | --- | --- |
-| Audio processing, Opus for all three codec modes, AES-GCM, voice packets, jitter buffer (reordering, loss with FEC, end of sentence, rejoin), 3D panning and distance, config files | Unit tests, `./gradlew build` | 10 of 10 pass |
+| Audio processing, Opus for all three codec modes, AES-GCM, voice packets, replay protection, per-player packet limit, voice host parsing, jitter buffer (reordering, loss with FEC, end of sentence, rejoin), 3D panning and distance, config files and crash-safe saving | Unit tests, `./gradlew build` | 15 of 15 pass |
 | Whole mod in singleplayer with a simulated second player over real UDP | In-game test, `src/ingametest` | 23 of 23 pass |
 | Two real game clients, one hosting a LAN world, two accounts | In-game LAN test | **Could not run**, see below |
 

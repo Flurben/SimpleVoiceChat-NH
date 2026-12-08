@@ -117,12 +117,4 @@ public class VoiceChatMod {
             s.onPlayerLeave((EntityPlayerMP) event.player);
         }
     }
-
-    @SubscribeEvent
-    public void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
-        ServerVoiceChat s = ServerVoiceChat.get();
-        if (s != null && event.player instanceof EntityPlayerMP) {
-            s.onDimensionChange((EntityPlayerMP) event.player);
-        }
-    }
 }

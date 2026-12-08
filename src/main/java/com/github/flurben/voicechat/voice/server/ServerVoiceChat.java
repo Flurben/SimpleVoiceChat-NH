@@ -55,7 +55,6 @@ public class ServerVoiceChat {
     private final Map<UUID, PlayerState> states = new ConcurrentHashMap<>();
     private final Map<UUID, Group> groups = new ConcurrentHashMap<>();
     private final Map<UUID, ClientConnection> connections = new ConcurrentHashMap<>();
-    private final Map<SocketAddress, ClientConnection> byAddress = new ConcurrentHashMap<>();
     private final Map<UUID, PlayerPosition> positions = new ConcurrentHashMap<>();
     private final Map<UUID, EntityPlayerMP> players = new ConcurrentHashMap<>();
     /** Players without the mod that have to request a secret before the deadline (force_voice_chat). */
@@ -152,7 +151,6 @@ public class ServerVoiceChat {
             processThread.interrupt();
         }
         connections.clear();
-        byAddress.clear();
     }
 
     public int getPort() {
@@ -172,7 +170,7 @@ public class ServerVoiceChat {
                     continue;
                 }
                 ClientConnection c = connections.get(sender);
-                if (c == null) {
+                if (c == null || !c.allowPacket(System.currentTimeMillis())) {
                     continue;
                 }
                 VoiceMessage msg;
@@ -203,7 +201,7 @@ public class ServerVoiceChat {
             return;
         }
         UUID sender = VoiceMessage.readClientSender(data, data.length);
-        if (!id.equals(sender)) {
+        if (!id.equals(sender) || !c.allowPacket(System.currentTimeMillis())) {
             return;
         }
         try {
@@ -236,14 +234,14 @@ public class ServerVoiceChat {
     private void process(Incoming in) {
         ClientConnection c = in.connection;
         VoiceMessage msg = in.message;
+        // A captured packet sent again must not move the player's audio to another address or play twice
+        if (!c.replay.accept(msg.counter)) {
+            return;
+        }
         if (msg instanceof VoiceMessage.Authenticate) {
             if (in.address != null) {
-                if (c.address != null && !c.address.equals(in.address)) {
-                    byAddress.remove(c.address);
-                }
                 c.address = in.address;
                 c.tunnel = false;
-                byAddress.put(in.address, c);
             } else {
                 c.tunnel = true;
             }
@@ -275,9 +273,6 @@ public class ServerVoiceChat {
             if (now - c.lastKeepAlive > timeout) {
                 VoiceChatMod.LOGGER.info("Player {} timed out from the voice chat", nameOf(c.player));
                 c.authenticated = false;
-                if (c.address != null) {
-                    byAddress.remove(c.address);
-                }
                 runOnMain(() -> setDisconnected(c.player, true));
                 continue;
             }
@@ -437,10 +432,7 @@ public class ServerVoiceChat {
         positions.remove(id);
         loginDeadlines.remove(id);
         invites.remove(id);
-        ClientConnection c = connections.remove(id);
-        if (c != null && c.address != null) {
-            byAddress.remove(c.address);
-        }
+        connections.remove(id);
         PlayerState state = states.remove(id);
         if (state != null && state.group != null) {
             UUID g = state.group;
@@ -448,10 +440,6 @@ public class ServerVoiceChat {
             cleanupGroup(g);
         }
         VoiceNetwork.sendToPlayers(moddedPlayers(), buf -> ByteBufUtil.writeUUID(buf, id), VoiceNetwork.S_REMOVE_PLAYER_STATE);
-    }
-
-    public void onDimensionChange(EntityPlayerMP player) {
-        positions.put(player.getUniqueID(), new PlayerPosition(player.dimension, player.posX, player.boundingBox.minY + 1.62D, player.posZ));
     }
 
     /** All players that requested a secret, so they have the mod. */
@@ -565,10 +553,6 @@ public class ServerVoiceChat {
             VoiceChatMod.LOGGER.warn("{} has an incompatible voice chat version (protocol {}, server {})", player.getCommandSenderName(), protocol, VoiceNetwork.PROTOCOL);
             VoiceNetwork.sendToPlayer(player, VoiceNetwork.incompatible(Tags.VERSION, VoiceNetwork.PROTOCOL));
             return;
-        }
-        ClientConnection old = connections.remove(uuid);
-        if (old != null && old.address != null) {
-            byAddress.remove(old.address);
         }
         byte[] key = VoiceCrypto.generateKey();
         connections.put(uuid, new ClientConnection(uuid, key));

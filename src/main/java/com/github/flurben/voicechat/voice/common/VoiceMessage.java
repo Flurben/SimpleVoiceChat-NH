@@ -2,6 +2,7 @@ package com.github.flurben.voicechat.voice.common;
 
 import java.security.GeneralSecurityException;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -11,7 +12,8 @@ import io.netty.buffer.Unpooled;
  * <p>
  * Client to server datagrams: {@code [MAGIC][player uuid][IV + encrypted body]}<br>
  * Server to client datagrams: {@code [MAGIC][IV + encrypted body]}<br>
- * Body: {@code [type][fields...]}
+ * Body: {@code [counter][type][fields...]}. The counter grows with every packet a side sends, so the receiver can drop
+ * replayed packets with a {@link ReplayWindow}.
  */
 public abstract class VoiceMessage {
 
@@ -21,18 +23,23 @@ public abstract class VoiceMessage {
     public static final byte MIC = 1;
     public static final byte PLAYER_SOUND = 2;
     public static final byte GROUP_SOUND = 3;
-    public static final byte LOCATION_SOUND = 4;
     public static final byte AUTHENTICATE = 5;
     public static final byte AUTHENTICATE_ACK = 6;
     public static final byte KEEP_ALIVE = 7;
-    public static final byte PING = 8;
+
+    /** Shared by all keys: it only has to grow, and every new key starts with a fresh window. */
+    private static final AtomicLong COUNTER = new AtomicLong();
+
+    /** The anti-replay counter the packet carried, set when decoding. */
+    public long counter;
 
     public abstract byte type();
 
     protected abstract void writeBody(ByteBuf buf);
 
-    public byte[] encodeBody() {
+    byte[] encodeBody() {
         ByteBuf buf = Unpooled.buffer(256);
+        buf.writeLong(COUNTER.incrementAndGet());
         buf.writeByte(type());
         writeBody(buf);
         byte[] out = new byte[buf.readableBytes()];
@@ -40,15 +47,21 @@ public abstract class VoiceMessage {
         return out;
     }
 
-    public static VoiceMessage decodeBody(byte[] body) {
+    static VoiceMessage decodeBody(byte[] body) {
         ByteBuf buf = Unpooled.wrappedBuffer(body);
+        long counter = buf.readLong();
+        VoiceMessage msg = decodeType(buf);
+        msg.counter = counter;
+        return msg;
+    }
+
+    private static VoiceMessage decodeType(ByteBuf buf) {
         byte type = buf.readByte();
         switch (type) {
             case MIC:
                 return new Mic(buf.readLong(), buf.readBoolean(), ByteBufUtil.readBytes(buf, MAX_DATAGRAM));
             case PLAYER_SOUND:
             case GROUP_SOUND:
-            case LOCATION_SOUND:
                 return Sound.read(type, buf);
             case AUTHENTICATE:
                 return new Authenticate();
@@ -56,8 +69,6 @@ public abstract class VoiceMessage {
                 return new AuthenticateAck();
             case KEEP_ALIVE:
                 return new KeepAlive();
-            case PING:
-                return new Ping(buf.readLong(), buf.readLong());
             default:
                 throw new IllegalArgumentException("Unknown voice message " + type);
         }
@@ -128,7 +139,7 @@ public abstract class VoiceMessage {
         }
     }
 
-    /** Audio from another player, either positional (proximity), at a location, or from the group. */
+    /** Audio from another player, either positional (proximity) or from the group. */
     public static class Sound extends VoiceMessage {
         public final byte kind;
         public final UUID sender;
@@ -205,27 +216,5 @@ public abstract class VoiceMessage {
 
         @Override
         protected void writeBody(ByteBuf buf) {}
-    }
-
-    /** Round trip measurement, sent by the server and echoed by the client. */
-    public static class Ping extends VoiceMessage {
-        public final long id;
-        public final long timestamp;
-
-        public Ping(long id, long timestamp) {
-            this.id = id;
-            this.timestamp = timestamp;
-        }
-
-        @Override
-        public byte type() {
-            return PING;
-        }
-
-        @Override
-        protected void writeBody(ByteBuf buf) {
-            buf.writeLong(id);
-            buf.writeLong(timestamp);
-        }
     }
 }

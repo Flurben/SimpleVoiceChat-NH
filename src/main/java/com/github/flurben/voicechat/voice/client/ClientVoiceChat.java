@@ -12,6 +12,7 @@ import com.github.flurben.voicechat.VoiceChatMod;
 import com.github.flurben.voicechat.net.SecretData;
 import com.github.flurben.voicechat.net.VoiceNetwork;
 import com.github.flurben.voicechat.voice.common.ByteBufUtil;
+import com.github.flurben.voicechat.voice.common.ReplayWindow;
 import com.github.flurben.voicechat.voice.common.VoiceMessage;
 
 import io.netty.buffer.ByteBuf;
@@ -30,6 +31,7 @@ public class ClientVoiceChat {
     private final SecretData data;
     private final UUID ownId;
     private final SocketAddress serverAddress;
+    private final ReplayWindow replay = new ReplayWindow();
     private DatagramSocket socket;
     private volatile boolean running = true;
     private volatile boolean connected;
@@ -171,6 +173,9 @@ public class ClientVoiceChat {
         } catch (Exception e) {
             return;
         }
+        if (!replay.accept(msg.counter)) {
+            return;
+        }
         lastReceived = System.currentTimeMillis();
         if (msg instanceof VoiceMessage.AuthenticateAck) {
             if (!connected) {
@@ -182,8 +187,6 @@ public class ClientVoiceChat {
             }
         } else if (msg instanceof VoiceMessage.KeepAlive) {
             send(new VoiceMessage.KeepAlive());
-        } else if (msg instanceof VoiceMessage.Ping) {
-            send(msg);
         } else if (msg instanceof VoiceMessage.Sound) {
             AudioOutput out = ClientManager.INSTANCE.getOutput();
             if (out != null) {
@@ -223,6 +226,24 @@ public class ClientVoiceChat {
         mc.getNetHandler().getNetworkManager().scheduleOutboundPacket(new C17PacketCustomPayload(VoiceNetwork.CHANNEL, b));
     }
 
+    /** Parses {@code host}, {@code host:port}, {@code [ipv6]}, {@code [ipv6]:port} or a bare IPv6 address. */
+    static InetSocketAddress parseHost(String host, int defaultPort) throws IOException {
+        String h = host;
+        int port = defaultPort;
+        if (h.startsWith("[") && h.contains("]")) {
+            int end = h.indexOf(']');
+            String rest = h.substring(end + 1);
+            h = h.substring(1, end);
+            if (rest.startsWith(":")) {
+                port = Integer.parseInt(rest.substring(1));
+            }
+        } else if (h.indexOf(':') >= 0 && h.indexOf(':') == h.lastIndexOf(':')) {
+            port = Integer.parseInt(h.substring(h.indexOf(':') + 1));
+            h = h.substring(0, h.indexOf(':'));
+        }
+        return new InetSocketAddress(InetAddress.getByName(h), port);
+    }
+
     /** Works out where the voice server is: the configured voice host, or the address of the Minecraft server. */
     public static SocketAddress resolve(SecretData data) {
         if (data.port <= 0 && data.host.isEmpty()) {
@@ -232,19 +253,7 @@ public class ClientVoiceChat {
         int port = data.port;
         try {
             if (!host.isEmpty()) {
-                String h = host;
-                if (h.startsWith("[") && h.contains("]")) {
-                    int end = h.indexOf(']');
-                    String rest = h.substring(end + 1);
-                    h = h.substring(1, end);
-                    if (rest.startsWith(":")) {
-                        port = Integer.parseInt(rest.substring(1));
-                    }
-                } else if (h.indexOf(':') >= 0 && h.indexOf(':') == h.lastIndexOf(':')) {
-                    port = Integer.parseInt(h.substring(h.indexOf(':') + 1));
-                    h = h.substring(0, h.indexOf(':'));
-                }
-                return new InetSocketAddress(InetAddress.getByName(h), port);
+                return parseHost(host, port);
             }
             Minecraft mc = Minecraft.getMinecraft();
             SocketAddress addr = mc.getNetHandler() == null ? null : mc.getNetHandler().getNetworkManager().getSocketAddress();

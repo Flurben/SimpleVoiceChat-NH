@@ -47,7 +47,6 @@ public final class GuiDraw {
     public static final int BUTTON_VOLUMES = 24;
     public static final int LOCK = 25;
     public static final int DEVICE_SELECTED = 26;
-    public static final int TEST_SPEAKER = 27;
     public static final int OTHER_VOLUME = 28;
     public static final int LEAVE = 32;
     public static final int GROUP = 33;
@@ -59,7 +58,9 @@ public final class GuiDraw {
     public static final int FONT_COLOR = 0x404040;
 
     private static final Map<UUID, ResourceLocation> SKINS = new HashMap<>();
-    private static final Map<UUID, Boolean> REQUESTED = new HashMap<>();
+    /** When the skin of a player was last asked for. Retried, because the textures may only arrive later. */
+    private static final Map<UUID, Long> REQUESTED = new HashMap<>();
+    private static final long SKIN_RETRY_MS = 5000L;
 
     private GuiDraw() {}
 
@@ -166,8 +167,10 @@ public final class GuiDraw {
         if (cached != null) {
             return cached;
         }
-        if (!REQUESTED.containsKey(player)) {
-            REQUESTED.put(player, Boolean.TRUE);
+        long now = System.currentTimeMillis();
+        Long asked = REQUESTED.get(player);
+        if (asked == null || now - asked > SKIN_RETRY_MS) {
+            REQUESTED.put(player, now);
             PlayerState state = ClientManager.INSTANCE == null ? null : ClientManager.INSTANCE.getState(player);
             String name = state != null ? state.name : ClientManager.INSTANCE == null ? null : ClientManager.INSTANCE.getName(player);
             GameProfile profile;
@@ -191,10 +194,5 @@ public final class GuiDraw {
             }
         }
         return AbstractClientPlayer.locationStevePng;
-    }
-
-    public static void clearSkinCache() {
-        SKINS.clear();
-        REQUESTED.clear();
     }
 }
